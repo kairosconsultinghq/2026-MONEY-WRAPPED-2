@@ -117,14 +117,65 @@ function mk(){var v=document.getElementById('fr').value.trim(),lk=document.getEl
 function cp(x,b){var m='Your 2026 Money Wrapped is ready 💰 Eight quick taps: '+x;try{navigator.clipboard.writeText(m).then(function(){b.textContent='Copied'},function(){b.textContent='Select link above'})}catch(e){b.textContent='Select link above'}}
 function sh(){if(navigator.share){navigator.share({title:'My 2026 Money Wrapped',text:'Your 2026 Money Wrapped is ready. Eight quick taps.',url:LINK}).catch(function(){})}else cp(LINK,document.querySelector('[data-a=sh]'))}
 // screens: 0 intro, 1-8 questions, 9 loading, 10-17 reveals, 18 final
-function era(){var t=A.join(' ').toLowerCase(),R=[
-[/debt|clear|paid off|rebuild|recover|comeback/,'The Comeback Kid','You turned pressure into progress. 2026 was a reset, and it worked.','#A96A08','#F4F0D4'],
-[/disciplin|intention|control|plan|goal|budget/,'The Strategist','You came with a plan and stuck to it. Calm, deliberate, ahead of the curve.','#EFE3A0','#6B4A12'],
-[/save|saving|emergency|invest|track|habit/,'The Builder','Brick by brick, you laid a foundation. It compounds quietly, then all at once.','#6F7111','#F4F0D4'],
-[/anx|stress|worr|scar|tired|overwhelm/,'The Cautious Optimist','It wasn’t always easy, but you kept showing up. Honesty is where change starts.','#EBCB6A','#6B4A12'],
-[/freedom|abundan|travel|enjoy|joy|treat|hope/,'The Free Spirit','You want money to feel like possibility. 2027 is the year to give it a plan.','#F4F0D4','#6B4A12']];
-for(var i=0;i<R.length;i++)if(R[i][0].test(t))return{t:R[i][1],d:R[i][2],bg:R[i][3],fg:R[i][4]};
-var s=0;for(i=0;i<t.length;i++)s+=t.charCodeAt(i);var r=R[1+s%3];return{t:r[1],d:r[2],bg:r[3],fg:r[4]}}
+function era(){
+ // Weighted scoring: Comeback Kid, Strategist, Builder, Cautious Optimist, Free Spirit.
+ // Each row allocates exactly the question's weight across all five eras.
+ var W=[
+  [[0,2,1,1,1],[0,1,1,2,1],[2,1,1,1,0],[0,1,1,1,2]],
+  [[0,2,1,3,4],[0,4,3,2,1],[1,2,0,4,3],[2,4,3,1,0]],
+  [[0,0,20,0,0],[20,0,0,0,0],[0,8,12,0,0],[8,12,0,0,0]],
+  [[0,15,0,0,0],[0,5,10,0,0],[0,0,15,0,0],[0,8,7,0,0]],
+  [[0,2,0,4,4],[4,3,0,2,1],[4,0,0,6,0],[0,3,0,5,2]],
+  [[0,5,10,0,0],[0,0,15,0,0],[0,8,7,0,0],[9,6,0,0,0]],
+  [[0,0,0,10,0],[0,0,0,0,10],[10,0,0,0,0],[0,10,0,0,0]],
+  [[0,15,0,0,0],[0,0,0,0,15],[0,15,0,0,0],[0,0,0,0,15]]
+ ];
+ var weights=[5,10,20,15,10,15,10,15];
+ var names=['The Comeback Kid','The Strategist','The Builder','The Cautious Optimist','The Free Spirit'];
+ var desc=[
+  'You turned pressure into progress. 2026 was a reset, and it worked.',
+  'You came with a plan and stuck to it. Calm, deliberate, ahead of the curve.',
+  'Brick by brick, you laid a foundation. It compounds quietly, then all at once.',
+  'It wasn’t always easy, but you kept showing up. Honesty is where change starts.',
+  'You want money to feel like possibility. 2027 is the year to give it a plan.'
+ ];
+ var colors=[['#A96A08','#F4F0D4'],['#EFE3A0','#6B4A12'],['#6F7111','#F4F0D4'],['#EBCB6A','#6B4A12'],['#F4F0D4','#6B4A12']];
+ var scores=[0,0,0,0,0], contributions=[];
+ // Custom text is matched only against explicit, relevant financial language.
+ // If no clear signal is found, that answer contributes evenly rather than guessing.
+ var customRules=[
+  [/debt|paid off|pay off|recover|comeback|rebuild|starting over|bounce back|second chance|financial setback|boundar/i,0],
+  [/budget|plan|planning|disciplin|intentional|goal|organis|control|manage|cut back|limit|track spending/i,1],
+  [/sav(e|ing)|invest|emergency fund|deposit|contribut|grow(ing)? money|build(ing)? wealth|track(ing)? expenses/i,2],
+  [/anx|stress|worr|scared|uncertain|overwhelm|avoid(ing)?|afraid|nervous|struggl/i,3],
+  [/freedom|abundan|travel|enjoy|joy|experience|flexib|possibilit|treat|hope|adventure/i,4]
+ ];
+ for(var q=0;q<8;q++){
+  var answer=String(A[q]||'').trim().toLowerCase(),idx=Q[q].s.findIndex(function(s){return s.toLowerCase()===answer});
+  var row;
+  if(idx>=0) row=W[q][idx].slice();
+  else {
+   var hit=-1;
+   for(var k=0;k<customRules.length;k++){if(customRules[k][0].test(answer)){hit=customRules[k][1];break}}
+   row=hit>=0?[0,0,0,0,0]:[weights[q]/5,weights[q]/5,weights[q]/5,weights[q]/5,weights[q]/5];
+   if(hit>=0)row[hit]=weights[q];
+  }
+  contributions.push(row);
+  for(var e=0;e<5;e++)scores[e]+=row[e];
+ }
+ var order=[2,3,5,7,1,4,6,0],ranked=[0,1,2,3,4].sort(function(a,b){return scores[b]-scores[a]});
+ var winner=ranked[0],runner=ranked[1];
+ // Within five points, use the highest-priority answer's contribution as the tie-break.
+ if(scores[winner]-scores[runner]<=5){
+  var tied=ranked.filter(function(i){return scores[winner]-scores[i]<=5});
+  for(var p=0;p<order.length&&tied.length>1;p++){
+   var row=contributions[order[p]],best=Math.max.apply(null,tied.map(function(i){return row[i]}));
+   tied=tied.filter(function(i){return row[i]===best});
+  }
+  winner=tied[0];
+ }
+ return{t:names[winner],d:desc[winner],bg:colors[winner][0],fg:colors[winner][1],scores:scores};
+}
 function showEra(){var e=era();app.innerHTML='<div class="slide" style="background:'+e.bg+';color:'+e.fg+';--bg:'+e.bg+'"><div class="brand">MY 2026 MONEY WRAPPED</div><p style="font-size:20px;font-weight:500">Your money era</p><h2 class="disp pop" style="font-size:clamp(26px,7.5vw,42px);line-height:1.05;overflow-wrap:anywhere;margin-top:14px">'+esc(e.t)+'</h2><p class="sub serif" style="font-size:18px">'+esc(e.d)+'</p><div class="row"><button class="btn" style="background:'+e.fg+';color:'+e.bg+';border-color:'+e.fg+'" data-a="next">See my card</button></div></div>'}
 function loadLogo(){return new Promise(function(res){var el=document.querySelector('.logo,.brand'),cs=el?getComputedStyle(el):null,m=cs?(cs.webkitMaskImage||cs.maskImage||''):'',u=(m.match(/url\(["']?([^"')]+)["']?\)/)||[])[1];if(!u)return res(null);var i=new Image();i.onload=function(){res(i)};i.onerror=function(){res(null)};i.src=u})}
 function fit(c,t,w,px,wt,fam){var z=px;do{c.font=wt+' '+z+'px '+fam;z-=2}while(c.measureText(t).width>w&&z>16)}
